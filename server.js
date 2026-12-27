@@ -26,7 +26,7 @@ app.get('/seatstone.glb', (req, res) => {
 });
 
 // 确认指定模板 SVG 是否存在，不存在则尝试服务端生成
-// model: undefined 走默认 GLB；'toilet' 切换到程序化马桶
+// model: 'stone' 走默认 GLB；'toilet' 切换到程序化马桶
 async function ensureTemplateAt(targetPath, model) {
   if (fs.existsSync(targetPath)) {
     console.log(`${path.basename(targetPath)} 已存在。`);
@@ -34,18 +34,11 @@ async function ensureTemplateAt(targetPath, model) {
   }
   if (!fs.existsSync(TEMPLATE_DIR)) fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
   console.log(`${path.basename(targetPath)} 不存在，正在尝试服务端生成...`);
-  const prev = process.env.MODEL;
-  if (model) process.env.MODEL = model;
   try {
-    await generateTemplate(targetPath);
+    await generateTemplate(targetPath, model);
     console.log(`${path.basename(targetPath)} 生成成功。`);
   } catch (err) {
     console.error(`生成 ${path.basename(targetPath)} 失败:`, err.message);
-  } finally {
-    if (model) {
-      if (prev === undefined) delete process.env.MODEL;
-      else process.env.MODEL = prev;
-    }
   }
 }
 
@@ -96,13 +89,15 @@ app.post('/api/generate', async (req, res) => {
   }
 });
 
-Promise.all([
-  ensureTemplateAt(TEMPLATE_PATH, undefined),       // 石墩子（默认 GLB）
-  ensureTemplateAt(TOILET_TEMPLATE_PATH, 'toilet'), // 马桶（程序化）
-]).then(() => {
+// The renderer temporarily installs DOM globals, so generate one model at a time.
+async function start() {
+  await ensureTemplateAt(TEMPLATE_PATH, 'stone');
+  await ensureTemplateAt(TOILET_TEMPLATE_PATH, 'toilet');
   app.listen(PORT, () => {
     console.log(`Stone Badge 服务运行于 http://localhost:${PORT}`);
     console.log(`  石墩子: GET /api/stone/:owner/:repo`);
     console.log(`  马桶:   GET /api/toilet/:owner/:repo`);
   });
-});
+}
+
+start();
